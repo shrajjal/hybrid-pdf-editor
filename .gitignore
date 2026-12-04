@@ -1,0 +1,22 @@
+# job volume (bind-mounted into the containers)
+storage/*
+!storage/.gitkeep
+
+# node
+node_modules/
+dist/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/
+.env

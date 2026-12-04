@@ -12,21 +12,21 @@ How to use this list:
 
 ## M0. Repository scaffolding
 
-- [ ] 0.1 Create the monorepo layout from Section 2: `frontend/`, `backend/`, `storage/`, `docker-compose.yml`.
-- [ ] 0.2 Add `.gitignore` (`storage/*`, `node_modules/`, `__pycache__/`, `.venv/`, `dist/`) and `storage/.gitkeep`.
-- [ ] 0.3 Scaffold `frontend/` with Vite + React + TypeScript (`strict: true`). Add dependencies: `pdfjs-dist`, `pdf-lib`, `@pdf-lib/fontkit`, `konva`, `react-konva`, `zustand`, `zundo`, `idb`.
-- [ ] 0.4 Scaffold `backend/pyproject.toml` (Python 3.12) with the dependency list from Section 16.1. Generate a lock file with exact versions.
-- [ ] 0.5 Configure linting and formatting: ESLint + Prettier for the frontend, Ruff + mypy for the backend.
-- [ ] 0.6 Add a root `README.md` with the one-command start (`docker compose up --build`) and the `mkdir -p storage` prerequisite.
+- [x] 0.1 Create the monorepo layout from Section 2: `frontend/`, `backend/`, `storage/`, `docker-compose.yml`.
+- [x] 0.2 Add `.gitignore` (`storage/*`, `node_modules/`, `__pycache__/`, `.venv/`, `dist/`) and `storage/.gitkeep`.
+- [x] 0.3 Scaffold `frontend/` with Vite + React + TypeScript (`strict: true`). Add dependencies: `pdfjs-dist`, `pdf-lib`, `@pdf-lib/fontkit`, `konva`, `react-konva`, `zustand`, `zundo`, `idb`.
+- [x] 0.4 Scaffold `backend/pyproject.toml` (Python 3.12) with the dependency list from Section 16.1. Generate a lock file with exact versions (`backend/requirements.lock`, via `uv pip compile`).
+- [x] 0.5 Configure linting and formatting: oxlint (the Vite template default) + Prettier for the frontend, Ruff + mypy for the backend.
+- [x] 0.6 Add a root `README.md` with the one-command start (`docker compose up --build`) and the `mkdir -p storage` prerequisite.
 
-**Exit check:** `npm run build` succeeds in `frontend/`, and `pip install -e .` succeeds in `backend/`.
+**Exit check:** `npm run build` succeeds in `frontend/`, and `pip install -e .` succeeds in `backend/`. *(Passed.)*
 
 ---
 
 ## M1. Backend foundation
 
 - [ ] 1.1 `app/config.py`: `Settings` (pydantic-settings) covering every variable in Section 10.2, including `WORKER_OCR_MEMORY_LIMIT_MB`.
-- [ ] 1.2 `app/schemas.py`: copy the models from Section 15.1 (`TaskType`, `JobStatus`, `ErrorCode`, the four options models, `ErrorEnvelope`, `JobCreatedResponse`, `JobStatusResponse`).
+- [x] 1.2 `app/schemas.py`: copy the models from Section 15.1 (`TaskType`, `JobStatus`, `ErrorCode`, the four options models, `ErrorEnvelope`, `JobCreatedResponse`, `JobStatusResponse`).
 - [ ] 1.3 `app/errors.py`: `AppError` and `install_exception_handlers` (Section 15.2). Map validation errors to `422 INVALID_OPTIONS` and unhandled exceptions to `500 INTERNAL_ERROR`. Attach `request_id` to every error.
 - [ ] 1.4 `app/main.py`: app factory, `X-Request-ID` middleware, CORS from `CORS_ORIGINS`, `Cache-Control: no-store` on job routes, structured JSON logging (never log document content or redaction coordinates).
 - [ ] 1.5 `app/storage.py`: the only module that touches `STORAGE_DIR`. Functions: `job_dir(job_id)` (validates UUIDv4 and returns a path under `jobs/`), atomic write helpers (`.tmp` then rename), `write_meta`, `trash_and_delete`, `disk_free_bytes`.
@@ -87,9 +87,9 @@ Each task is independent. Suggested order is by dependency weight, lightest firs
 
 ## M5. Containers and orchestration
 
-- [ ] 5.1 `backend/Dockerfile` exactly as in Section 16.1 (`python:3.12-slim`, `tesseract-ocr`, `ghostscript`, `libpango-1.0-0`, `libharfbuzz0b`, plus the listed support packages). Non-root user with UID 1000.
-- [ ] 5.2 `frontend/Dockerfile` (Section 16.2) and Vite proxy configuration: `/api` to `VITE_API_PROXY_TARGET`.
-- [ ] 5.3 `docker-compose.yml` as in Section 16.3: services `redis`, `backend-api`, `backend-worker`, `frontend`, the `internal` and `edge` networks, and the `./storage:/app/storage` bind mount.
+- [ ] 5.1 `backend/Dockerfile` exactly as in Section 16.1 (`python:3.12-slim`, `tesseract-ocr`, `ghostscript`, `libpango-1.0-0`, `libharfbuzz0b`, plus the listed support packages). Non-root user with UID 1000. *Written in M0 but not yet built or run: the sandbox has no working container runtime.*
+- [ ] 5.2 `frontend/Dockerfile` (Section 16.2) and Vite proxy configuration: `/api` to `VITE_API_PROXY_TARGET`. *Written in M0 but not yet built or run: the sandbox has no working container runtime.*
+- [ ] 5.3 `docker-compose.yml` as in Section 16.3: services `redis`, `backend-api`, `backend-worker`, `frontend`, the `internal` and `edge` networks, and the `./storage:/app/storage` bind mount. *Written in M0 but not yet built or run: the sandbox has no working container runtime.*
 - [ ] 5.4 Verify the worker has no outbound network: from inside `backend-worker`, an HTTP request to an external host must fail.
 - [ ] 5.5 Verify healthchecks (`/readyz`, `redis-cli ping`, `arq --check`) and that `docker compose up --build` brings all four services up from a clean checkout.
 
@@ -99,8 +99,8 @@ Each task is independent. Suggested order is by dependency weight, lightest firs
 
 ## M6. Frontend foundation: types, coordinates, store
 
-- [ ] 6.1 `src/types/`: `ids.ts`, `workspace.ts`, `annotations.ts`, `pdfWorker.ts` exactly as in Section 14.
-- [ ] 6.2 `src/utils/coordinates.ts`: implement Section 13.3 and 13.4 (rotation transforms, rect and polyline helpers, `screenAngle`, `roundPt`, and the pdf-lib flip helpers).
+- [x] 6.1 `src/types/`: `ids.ts`, `workspace.ts`, `annotations.ts`, `pdfWorker.ts` exactly as in Section 14.
+- [x] 6.2 `src/utils/coordinates.ts`: implement Section 13.3 and 13.4 (rotation transforms, rect and polyline helpers, `screenAngle`, `roundPt`, and the pdf-lib flip helpers).
 - [ ] 6.3 Property tests for the coordinate module (the design's Section 11 requirement): round-trip `pxToPt(ptToPx(p)) == p` for all four rotations and several zooms, rect round-trip, and the worked values in Section 13.2 and 13.4.
 - [ ] 6.4 `src/store/bufferRegistry.ts`: `Map<SourceId, ArrayBuffer>` with `put`, `get`, `drop`, `dropAllExcept`.
 - [ ] 6.5 `src/store/editorStore.ts`: Zustand + Zundo with `partialize` limited to `pages`, `pageOrder`, `annotations`, reference `equality`, `limit: 100`, and the `revision` bump subscriber (Section 14.2). Export `clearHistory()`.

@@ -1,0 +1,85 @@
+name: hybrid-pdf-editor
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend-api:
+    build: ./backend
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    environment: &backend-env
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_DIR: /app/storage
+      MAX_UPLOAD_MB: "100"
+      JOB_TIMEOUT_SECONDS: "120"
+      JOB_TTL_MINUTES: "60"
+      CLEANUP_INTERVAL_MINUTES: "5"
+      WORKER_MAX_JOBS: "2"
+      WORKER_MEMORY_LIMIT_MB: "2048"
+      WORKER_OCR_MEMORY_LIMIT_MB: "4096"
+      MAX_QUEUE_DEPTH: "50"
+      RATE_LIMIT_PER_MINUTE: "20"
+      CORS_ORIGINS: http://localhost:5173
+    volumes:
+      - ./backend/app:/app/app
+      - ./storage:/app/storage
+    ports:
+      - "8000:8000"
+    networks: [internal, edge]
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  backend-worker:
+    build: ./backend
+    command: ["arq", "app.worker.WorkerSettings"]
+    environment: *backend-env
+    volumes:
+      - ./backend/app:/app/app
+      - ./storage:/app/storage
+    networks: [internal]            # internal-only network: no outbound internet, which also blocks SSRF from WeasyPrint
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "arq", "--check", "app.worker.WorkerSettings"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 15s
+
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_API_PROXY_TARGET: http://backend-api:8000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    networks: [edge]
+    depends_on:
+      backend-api:
+        condition: service_healthy
+
+networks:
+  internal:
+    internal: true                  # redis, backend-api, backend-worker; no route to the internet
+  edge: {}                          # published ports and the Vite dev server
+
+volumes:
+  redis-data:

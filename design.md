@@ -728,9 +728,7 @@ export function rectToPdfLib(r: Rect, crop: PdfLibCropBox): { x: number; y: numb
 }
 
 /** First-line baseline for drawText: top of the box minus the ascent-only line height. */
-export function textBaselineToPdfLib(
-  box: Rect, fontSize: number, ascentHeightAtSize: number, crop: PdfLibCropBox,
-): Point {
+export function textBaselineToPdfLib(box: Rect, ascentHeightAtSize: number, crop: PdfLibCropBox): Point {
   // ascentHeightAtSize = font.heightAtSize(fontSize, { descender: false })
   return { x: crop.x + box.x, y: crop.y + crop.height - box.y - ascentHeightAtSize };
 }
@@ -1004,6 +1002,12 @@ Steps, all inside one `set` call unless noted:
 The worker holds its own copy of each source buffer and its parsed `pdf-lib` document. The main thread transfers a copy once (`LOAD_SOURCE`) and afterwards refers to sources by id, so exports do not resend large buffers.
 
 ```ts
+// types/pdfWorker.ts
+import type { Rotation } from "../utils/coordinates";
+import type { AssetId, SourceId } from "./ids";
+import type { AnnotationItem } from "./annotations";
+import type { PageNode } from "./workspace";
+
 export type ClientErrorCode =
   | "PDF_ENCRYPTED_UNSUPPORTED"
   | "PDF_PARSE_FAILED"
@@ -1096,7 +1100,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -1643,9 +1647,10 @@ RUN apt-get update \
 
 WORKDIR /app
 
-COPY pyproject.toml ./
+COPY pyproject.toml requirements.lock ./
+RUN pip install -r requirements.lock
 COPY app ./app
-RUN pip install -e .
+RUN pip install -e . --no-deps
 
 # Non-root user. UID 1000 matches the common host user so the ./storage bind mount is writable.
 RUN useradd --create-home --uid 1000 app \
@@ -1657,7 +1662,7 @@ EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
-`backend/pyproject.toml` dependencies: `fastapi`, `uvicorn[standard]`, `python-multipart`, `pydantic>=2`, `pydantic-settings`, `arq`, `redis`, `ocrmypdf`, `pymupdf`, `pikepdf`, `weasyprint`. Pin exact versions with a lock file in task M0. Additional Tesseract languages are installed by adding `tesseract-ocr-<lang>` packages to the `apt-get` line.
+`backend/pyproject.toml` dependencies: `fastapi`, `uvicorn[standard]`, `python-multipart`, `pydantic>=2`, `pydantic-settings`, `arq`, `redis`, `ocrmypdf`, `pymupdf`, `pikepdf`, `weasyprint`. Exact versions are pinned in `backend/requirements.lock`, generated with `uv pip compile pyproject.toml -o requirements.lock`. The Dockerfile installs the lock file first, then the package with `--no-deps`. Additional Tesseract languages are installed by adding `tesseract-ocr-<lang>` packages to the `apt-get` line.
 
 ### 16.2 `frontend/Dockerfile`
 
