@@ -55,17 +55,17 @@ How to use this list:
 
 ## M3. Worker, subprocess supervision, and cleanup
 
-- [ ] 3.1 `app/services/base.py`: `BasePdfService`, `ServiceResult`, `ServiceError`, `JobCancelled` as in Section 15.3.
-- [ ] 3.2 Subprocess launch with `asyncio.create_subprocess_exec(..., start_new_session=True)`, scrubbed environment, `preexec_fn` rlimits (`RLIMIT_AS`, `RLIMIT_CPU`, `RLIMIT_NOFILE`, `RLIMIT_CORE`).
-- [ ] 3.3 Timeout handling: `asyncio.wait_for(proc.wait(), JOB_TIMEOUT_SECONDS)`, then `_kill_group` (`os.killpg` SIGTERM, 5 s grace, SIGKILL). Map to `TIMEOUT`.
-- [ ] 3.4 `_watch` loop: 1 s cancel polling, 10 s heartbeat refresh (`job:{id}:hb`, 30 s TTL). On cancel, kill the group and raise `JobCancelled`.
-- [ ] 3.5 Result mapping: validate `output.pdf` exists and starts with `%PDF-`. Map `error.json` codes, `SIGKILL` to `OUT_OF_MEMORY`, everything else to `TASK_ERROR`.
-- [ ] 3.6 `app/services/__init__.py`: `SERVICES` registry. Add placeholder entrypoints under `app/tasks/` that copy input to output, so the pipeline can be tested end to end before real tasks exist.
-- [ ] 3.7 `app/worker.py`: `run_job` (Section 15.4) and `WorkerSettings` (`max_tries=1`, `allow_abort_jobs=True`, `job_timeout = JOB_TIMEOUT_SECONDS + 10`).
-- [ ] 3.8 `app/cleanup.py` and the cron `purge_expired_jobs` every 5 minutes, also at startup (Section 5.6): skip `processing` jobs, rename to `trash/` before `rmtree`, remove orphan directories using mtime, set Redis `expired`, emit metrics.
-- [ ] 3.9 Metrics endpoint with the counters in Section 8.4 (`jobs_submitted_total`, `jobs_completed_total`, `job_duration_seconds`, `queue_depth`, `job_timeouts_total`, `storage_bytes_used`, `jobs_purged_total`).
+- [x] 3.1 `app/services/base.py`: `BasePdfService`, `ServiceResult`, `ServiceError`, `JobCancelled` as in Section 15.3.
+- [x] 3.2 Subprocess launch with `asyncio.create_subprocess_exec(..., start_new_session=True)`, scrubbed environment, rlimits (`RLIMIT_AS`, `RLIMIT_CPU`, `RLIMIT_NOFILE`, `RLIMIT_CORE`). *Decision: the limits are applied at child startup in `app/tasks/_common.py` (POSIX only), not through `preexec_fn`, which is unsafe in a threaded parent. Windows local dev uses `CREATE_NEW_PROCESS_GROUP` and skips rlimits.*
+- [x] 3.3 Timeout handling: wall-clock timeout of `JOB_TIMEOUT_SECONDS`, then `_kill_group` (`os.killpg` SIGTERM, 5 s grace, SIGKILL; Windows: `taskkill /T`, then `/T /F`). Map to `TIMEOUT`. SIGXCPU also maps to `TIMEOUT`.
+- [x] 3.4 `_watch` loop: 1 s cancel polling, 10 s heartbeat refresh (`job:{id}:hb`, 30 s TTL), plus one refresh at spawn. On cancel the main path kills the group and raises `JobCancelled`. Redis errors while polling are logged and polling continues.
+- [x] 3.5 Result mapping: validate `output.pdf` exists and starts with `%PDF-`. Map `error.json` codes, `SIGKILL` to `OUT_OF_MEMORY`, everything else to `TASK_ERROR`.
+- [x] 3.6 `app/services/__init__.py`: `SERVICES` registry (empty until M4). *Decision: no placeholder entrypoints under `app/tasks/`; the pipeline is tested with the test-only child `tests/child_tasks.py`.*
+- [x] 3.7 `app/worker.py`: `run_job` (Section 15.4) and `WorkerSettings` (`max_tries=1`, `allow_abort_jobs=True`, `job_timeout = JOB_TIMEOUT_SECONDS + 10`).
+- [x] 3.8 `app/cleanup.py` and the cron `purge_expired_jobs` (in `app/worker.py`) every 5 minutes, also at startup (Section 5.6): skip `processing` jobs (atomic `JobsStore.try_expire`), rename to `trash/` before `rmtree`, remove orphan directories using mtime, set Redis `expired`. Counts are logged; metrics wait for 3.9.
+- [ ] 3.9 Metrics endpoint with the counters in Section 8.4 (`jobs_submitted_total`, `jobs_completed_total`, `job_duration_seconds`, `queue_depth`, `job_timeouts_total`, `storage_bytes_used`, `jobs_purged_total`). *Deferred to the observability/Docker milestone.*
 
-**Exit check:** using a placeholder task that sleeps, a job past 120 s ends as `failed/TIMEOUT` and `ps` shows no surviving child or grandchild processes. A cancel request kills the process group within about 1 s. Backdated job directories are removed by the cron.
+**Exit check:** using a placeholder task that sleeps, a job past 120 s ends as `failed/TIMEOUT` and `ps` shows no surviving child or grandchild processes. A cancel request kills the process group within about 1 s. Backdated job directories are removed by the cron. *Covered locally by `tests/test_service_base.py` (short timeout, psutil process checks) and `tests/test_cleanup.py`. The POSIX-only signal tests and the full 120 s check against `ps` still need a Linux/Docker run.*
 
 ---
 

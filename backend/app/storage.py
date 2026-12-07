@@ -13,6 +13,7 @@ import shutil
 import time
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -53,6 +54,9 @@ INPUT_HTML = "input.html"
 OPTIONS_JSON = "options.json"
 META_JSON = "meta.json"
 OUTPUT_PDF = "output.pdf"
+ERROR_JSON = "error.json"  # written by a task child on a handled failure (design Section 15.3)
+RESULT_JSON = "result.json"  # optional task child note, e.g. {"note": "no_gain"}
+TASK_TMP_DIR = "tmp"  # the task child's TMPDIR, inside its job directory
 
 
 class AsyncReadable(Protocol):
@@ -97,6 +101,44 @@ class Storage:
         path = self.job_dir(job_id)
         path.mkdir(parents=False, exist_ok=False)
         return path
+
+    def iter_job_ids(self) -> list[str]:
+        """Canonical job IDs of every directory under jobs/. Other entries are ignored, never deleted."""
+        try:
+            entries = list(self.jobs_root.iterdir())
+        except FileNotFoundError:
+            return []
+        ids: list[str] = []
+        for entry in entries:
+            if not entry.is_dir():
+                continue
+            try:
+                job_id = parse_job_id(entry.name)
+            except AppError:
+                continue
+            if job_id == entry.name:
+                ids.append(job_id)
+        return sorted(ids)
+
+    def job_reference_time(self, job_id: str) -> datetime | None:
+        """When the job was created: `meta.json` `created_at`, else the directory mtime (orphans).
+
+        Returns None if the directory no longer exists.
+        """
+        meta = self.read_meta(job_id)
+        raw = meta.get("created_at") if meta else None
+        if isinstance(raw, str):
+            parsed: datetime | None
+            try:
+                parsed = datetime.fromisoformat(raw)
+            except ValueError:
+                parsed = None
+            if parsed is not None:
+                return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+        try:
+            return datetime.fromtimestamp(self.job_dir(job_id).stat().st_mtime, UTC)
+        except FileNotFoundError:
+            return None
 
     # ------------------------------------------------------------ writes
 
@@ -213,3 +255,29 @@ class Storage:
                 time.sleep(TRASH_RENAME_RETRY_DELAY_SECONDS)
         shutil.rmtree(dst, onexc=_rmtree_retry_onexc)
         return True
+
+    def purge_trash(self, min_age_seconds: float, now: datetime | None = None) -> int:
+        """Remove leftovers in trash/ (from an rmtree that failed earlier) older than `min_age_seconds`.
+
+        The age gate keeps this from racing a `trash_and_delete` that is still removing its entry.
+        Returns the number of entries removed.
+        """
+        cutoff = (now or datetime.now(UTC)).timestamp() - min_age_seconds
+        try:
+            entries = list(self.trash_root.iterdir())
+        except FileNotFoundError:
+            return 0
+        removed = 0
+        for entry in entries:
+            try:
+                if entry.lstat().st_mtime > cutoff:
+                    continue
+                if entry.is_dir() and not entry.is_symlink():
+                    shutil.rmtree(entry, onexc=_rmtree_retry_onexc)
+                else:
+                    entry.unlink()
+            except OSError:  # gone already, or held open on Windows: the next run retries
+                continue
+            if not entry.exists():
+                removed += 1
+        return removed

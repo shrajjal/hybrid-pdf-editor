@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from enum import Enum
 from typing import Any, cast
 
 from redis.asyncio import Redis
@@ -32,6 +33,27 @@ end
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
 return 1
 """
+
+# KEYS[1] = job hash; ARGV[1] = ttl seconds; ARGV[2] = protected status; ARGV[3] = new status.
+# Returns -1 when the key is missing, 0 when the job is in the protected status, 1 when written.
+_EXPIRE_LUA = """
+local current = redis.call('HGET', KEYS[1], 'status')
+if not current then
+  return -1
+end
+if current == ARGV[2] then
+  return 0
+end
+redis.call('HSET', KEYS[1], 'status', ARGV[3])
+redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+return 1
+"""
+
+
+class ExpireOutcome(Enum):
+    EXPIRED = "expired"  # status set to expired
+    ACTIVE = "active"  # job is processing; left alone
+    MISSING = "missing"  # no Redis key (orphan directory)
 
 
 def utcnow() -> datetime:
@@ -59,6 +81,7 @@ class JobsStore:
         self.redis = redis
         self.ttl = job_ttl_seconds
         self._cas = redis.register_script(_CAS_LUA)
+        self._expire = redis.register_script(_EXPIRE_LUA)
 
     # ------------------------------------------------------------ reads
 
@@ -134,6 +157,45 @@ class JobsStore:
     async def mark_expired(self, job_id: str) -> None:
         await self.set_fields(job_id, {"status": JobStatus.EXPIRED.value})
 
+    async def try_expire(self, job_id: str) -> ExpireOutcome:
+        """Cleanup cron: set `expired` atomically unless the job is `processing` (design Section 5.6).
+
+        A queued job expired here is skipped by the worker, because its `queued -> processing` CAS fails.
+        """
+        result = int(
+            await self._expire(
+                keys=[job_key(job_id)],
+                args=[str(self.ttl), JobStatus.PROCESSING.value, JobStatus.EXPIRED.value],
+            )
+        )
+        if result < 0:
+            return ExpireOutcome.MISSING
+        return ExpireOutcome.EXPIRED if result == 1 else ExpireOutcome.ACTIVE
+
+    # ------------------------------------------------------------ worker terminal transitions
+    # Each is a CAS from `processing`, so a late finish never overwrites WORKER_LOST or `expired`.
+
+    async def finish_completed(self, job_id: str, output_bytes: int, note: str | None = None) -> bool:
+        return await self.cas_status(
+            job_id,
+            JobStatus.PROCESSING,
+            JobStatus.COMPLETED,
+            {"finished_at": iso(utcnow()), "output_bytes": output_bytes, "note": note},
+        )
+
+    async def finish_failed(self, job_id: str, code: ErrorCode, message: str) -> bool:
+        return await self.cas_status(
+            job_id,
+            JobStatus.PROCESSING,
+            JobStatus.FAILED,
+            {"finished_at": iso(utcnow()), "error_code": code.value, "error_message": message},
+        )
+
+    async def finish_cancelled(self, job_id: str) -> bool:
+        return await self.cas_status(
+            job_id, JobStatus.PROCESSING, JobStatus.CANCELLED, {"finished_at": iso(utcnow())}
+        )
+
     # ------------------------------------------------------------ cancel flag and heartbeat
 
     async def set_cancel_flag(self, job_id: str) -> None:
@@ -147,3 +209,7 @@ class JobsStore:
 
     async def heartbeat_alive(self, job_id: str) -> bool:
         return bool(await self.redis.exists(heartbeat_key(job_id)))
+
+    async def clear_runtime_keys(self, job_id: str) -> None:
+        """Drop the cancel flag and heartbeat once the worker is done with a job."""
+        await self.redis.delete(cancel_key(job_id), heartbeat_key(job_id))
