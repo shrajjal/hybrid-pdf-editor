@@ -104,7 +104,8 @@ async def test_completed(ctx: dict[str, Any], store: JobsStore, storage: Storage
     await worker.run_job(ctx, job_id, "compress")
     job = await job_state(store, job_id)
     assert job["status"] == "completed"
-    assert int(job["output_bytes"]) == len(make_pdf())
+    # make_pdf() embeds a random /ID, so compare with the file actually written, not a fresh build.
+    assert int(job["output_bytes"]) == storage.output_path(job_id).stat().st_size
     assert job["note"] == "no_gain"
     assert job["started_at"] and job["finished_at"]
     assert not await redis.exists(heartbeat_key(job_id), cancel_key(job_id))

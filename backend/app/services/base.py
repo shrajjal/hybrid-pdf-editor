@@ -165,7 +165,11 @@ class BasePdfService:
         await self.precheck(job_dir, options)
         returncode, outcome = await self._execute(job_dir)
         result = self._finalize(job_dir, returncode, outcome)
-        await self.postcheck(job_dir, result)
+        try:
+            await self.postcheck(job_dir, result)
+        except BaseException:
+            result.output_path.unlink(missing_ok=True)  # a rejected result must never stay servable
+            raise
         return result
 
     # ------------------------------------------------------------ extension points

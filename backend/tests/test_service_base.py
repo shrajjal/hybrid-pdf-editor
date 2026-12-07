@@ -23,7 +23,6 @@ from app.services import base
 from app.services.base import JobCancelled, ServiceError, _Outcome
 from app.tasks._common import ENV_CPU_SECONDS, ENV_MEMORY_MB
 from tests.child_tasks import HANDLED_MESSAGE, SECRET_TEXT
-from tests.pdfs import make_pdf
 from tests.probe import BACKEND_ROOT, ProbeService, make_job_dir, wait_for_file
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX signals and rlimits")
@@ -90,7 +89,8 @@ async def test_success_returns_output_and_note(settings: Settings, tmp_path: Pat
     job_dir = make_job_dir(tmp_path, {"mode": "copy", "note": "no_gain"})
     result = await make_service(settings).run(job_dir)
     assert result.output_path == job_dir / "output.pdf"
-    assert result.output_bytes == len(make_pdf())
+    # make_pdf() embeds a random /ID, so compare with this job's own input, which "copy" duplicates.
+    assert result.output_bytes == (job_dir / "input.pdf").stat().st_size
     assert result.note == "no_gain"
     assert not (job_dir / "output.pdf.tmp").exists()
 

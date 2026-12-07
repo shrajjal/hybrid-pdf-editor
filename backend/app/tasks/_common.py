@@ -83,6 +83,44 @@ def apply_rlimits_from_env() -> None:
         lower(resource.RLIMIT_CORE, 0, 0)
 
 
+ENCRYPTED_MESSAGE = (
+    "Password-protected or encrypted PDFs are not supported. Remove the password and try again."
+)
+CORRUPT_MESSAGE = "The PDF could not be opened. It may be damaged."
+
+
+def check_not_encrypted(doc: Any) -> None:
+    """Child-side encrypted-input guard (design Section 15.3). Raises `TaskFailure`.
+
+    Matches the gateway rule (`pdf_checks.check_pdf_openable`): owner-password-only files count too.
+    """
+    if doc.is_encrypted or doc.needs_pass or (doc.metadata or {}).get("encryption"):
+        raise TaskFailure(ErrorCode.PDF_ENCRYPTED_UNSUPPORTED, ENCRYPTED_MESSAGE)
+
+
+def open_input_pdf(path: Path) -> Any:
+    """Open the job's input with PyMuPDF and reject encrypted, corrupt, or empty files.
+
+    The bytes are read in Python so no OS handle stays open on `path` (Windows). The caller closes
+    the returned document.
+    """
+    import pymupdf
+
+    mu: Any = pymupdf
+    try:
+        doc = mu.open(stream=path.read_bytes(), filetype="pdf")
+    except Exception:
+        raise TaskFailure(ErrorCode.PDF_CORRUPT, CORRUPT_MESSAGE) from None
+    try:
+        check_not_encrypted(doc)
+        if doc.page_count < 1:
+            raise TaskFailure(ErrorCode.PDF_CORRUPT, CORRUPT_MESSAGE)
+    except BaseException:
+        doc.close()
+        raise
+    return doc
+
+
 def _write_json_atomic(path: Path, obj: dict[str, Any]) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(obj, separators=(",", ":")), encoding="utf-8")
