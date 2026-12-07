@@ -25,13 +25,13 @@ How to use this list:
 
 ## M1. Backend foundation
 
-- [ ] 1.1 `app/config.py`: `Settings` (pydantic-settings) covering every variable in Section 10.2, including `WORKER_OCR_MEMORY_LIMIT_MB`.
+- [x] 1.1 `app/config.py`: `Settings` (pydantic-settings) covering every variable in Section 10.2, including `WORKER_OCR_MEMORY_LIMIT_MB`.
 - [x] 1.2 `app/schemas.py`: copy the models from Section 15.1 (`TaskType`, `JobStatus`, `ErrorCode`, the four options models, `ErrorEnvelope`, `JobCreatedResponse`, `JobStatusResponse`).
-- [ ] 1.3 `app/errors.py`: `AppError` and `install_exception_handlers` (Section 15.2). Map validation errors to `422 INVALID_OPTIONS` and unhandled exceptions to `500 INTERNAL_ERROR`. Attach `request_id` to every error.
-- [ ] 1.4 `app/main.py`: app factory, `X-Request-ID` middleware, CORS from `CORS_ORIGINS`, `Cache-Control: no-store` on job routes, structured JSON logging (never log document content or redaction coordinates).
-- [ ] 1.5 `app/storage.py`: the only module that touches `STORAGE_DIR`. Functions: `job_dir(job_id)` (validates UUIDv4 and returns a path under `jobs/`), atomic write helpers (`.tmp` then rename), `write_meta`, `trash_and_delete`, `disk_free_bytes`.
-- [ ] 1.6 `app/jobs_store.py`: Redis access for `job:{id}`, `job:{id}:cancel`, `job:{id}:hb` (Section 15.4). Include the Lua compare-and-set `queued -> processing` and `queued -> cancelled`. Set the 65-minute TTL on every state change.
-- [ ] 1.7 `GET /healthz` and `GET /readyz` (Redis ping, `STORAGE_DIR` writable, free disk above threshold).
+- [x] 1.3 `app/errors.py`: `AppError` and `install_exception_handlers` (Section 15.2). Map validation errors to `422 INVALID_OPTIONS` and unhandled exceptions to `500 INTERNAL_ERROR`. Attach `request_id` to every error.
+- [x] 1.4 `app/main.py`: app factory, `X-Request-ID` middleware, CORS from `CORS_ORIGINS`, `Cache-Control: no-store` on job routes, structured JSON logging (never log document content or redaction coordinates).
+- [x] 1.5 `app/storage.py`: the only module that touches `STORAGE_DIR`. Functions: `job_dir(job_id)` (validates UUIDv4 and returns a path under `jobs/`), atomic write helpers (`.tmp` then rename), `write_meta`, `trash_and_delete`, `disk_free_bytes`.
+- [x] 1.6 `app/jobs_store.py`: Redis access for `job:{id}`, `job:{id}:cancel`, `job:{id}:hb` (Section 15.4). Include the Lua compare-and-set `queued -> processing` and `queued -> cancelled`. Set the 65-minute TTL on every state change.
+- [x] 1.7 `GET /healthz` and `GET /readyz` (Redis ping, `STORAGE_DIR` writable, free disk above threshold).
 
 **Exit check:** the API starts, `/healthz` and `/readyz` return 200 against a local Redis, and an invalid request returns the Section 8.1 envelope.
 
@@ -39,15 +39,15 @@ How to use this list:
 
 ## M2. Job API (gateway)
 
-- [ ] 2.1 Request-size middleware: reject `Content-Length` over `MAX_UPLOAD_MB + 1 MB` with `413 FILE_TOO_LARGE`, and count streamed bytes when no length is sent (Section 15.5).
-- [ ] 2.2 `POST /api/v1/jobs/{task_type}`: parse `task_type` as a string and return `404 UNKNOWN_TASK_TYPE` for unknown values. Parse `options` JSON and validate with `OPTIONS_MODEL[task_type]`.
-- [ ] 2.3 Stream `file` to `input.pdf.tmp` (or `input.html.tmp` for `html-to-pdf`) in 1 MiB chunks with a size cap, then rename. Check the `%PDF-` magic bytes (`415 INVALID_FILE_TYPE`).
-- [ ] 2.4 Encryption and openability check (Section 6.1, step 4): `check_pdf_openable` with `fitz`/`pymupdf` in `run_in_threadpool`. Raise `422 PDF_ENCRYPTED_UNSUPPORTED` when `is_encrypted or needs_pass`, and `422 PDF_CORRUPT` when the file cannot be opened. Delete the job directory on rejection.
-- [ ] 2.5 Backpressure: `503 QUEUE_FULL` with `Retry-After` above `MAX_QUEUE_DEPTH`. Per-IP rate limit returning `429 RATE_LIMITED`. Free-disk check returning `503`.
-- [ ] 2.6 Create the job: `uuid.uuid4()`, write `options.json` and `meta.json`, set Redis state `queued`, enqueue to ARQ with `_job_id=job_id`. Roll back (delete the directory) and return `503 ENQUEUE_FAILED` if enqueue fails. Return `202` with `Location` and `Retry-After` headers.
-- [ ] 2.7 `GET /api/v1/jobs/{job_id}`: validate UUIDv4 (`400 INVALID_JOB_ID`), return `JobStatusResponse`, return `404 JOB_NOT_FOUND` or `410 JOB_EXPIRED`. Apply the `WORKER_LOST` rule (Section 7.4: `processing`, heartbeat key missing, `started_at` older than 30 s).
-- [ ] 2.8 `GET /api/v1/jobs/{job_id}/result`: `FileResponse` with `Content-Disposition`, `Range` support, and the `409 JOB_NOT_READY`, `409 JOB_FAILED`, `409 JOB_CANCELLED`, `410 JOB_EXPIRED` cases.
-- [ ] 2.9 `DELETE /api/v1/jobs/{job_id}`: queued (compare-and-set to `cancelled`, ARQ abort, delete files), processing (set cancel flag), terminal (delete files, mark `expired`). Idempotent, returns `204`.
+- [x] 2.1 Request-size middleware: reject `Content-Length` over `MAX_UPLOAD_MB + 1 MB` with `413 FILE_TOO_LARGE`, and count streamed bytes when no length is sent (Section 15.5).
+- [x] 2.2 `POST /api/v1/jobs/{task_type}`: parse `task_type` as a string and return `404 UNKNOWN_TASK_TYPE` for unknown values. Parse `options` JSON and validate with `OPTIONS_MODEL[task_type]`.
+- [x] 2.3 Stream `file` to `input.pdf.tmp` (or `input.html.tmp` for `html-to-pdf`) in 1 MiB chunks with a size cap, then rename. Check the `%PDF-` magic bytes (`415 INVALID_FILE_TYPE`).
+- [x] 2.4 Encryption and openability check (Section 6.1, step 4): `check_pdf_openable` with `fitz`/`pymupdf` in `run_in_threadpool`. Raise `422 PDF_ENCRYPTED_UNSUPPORTED` when `is_encrypted or needs_pass`, and `422 PDF_CORRUPT` when the file cannot be opened. Delete the job directory on rejection.
+- [x] 2.5 Backpressure: `503 QUEUE_FULL` with `Retry-After` above `MAX_QUEUE_DEPTH`. Per-IP rate limit returning `429 RATE_LIMITED`. Free-disk check returning `503`.
+- [x] 2.6 Create the job: `uuid.uuid4()`, write `options.json` and `meta.json`, set Redis state `queued`, enqueue to ARQ with `_job_id=job_id`. Roll back (delete the directory) and return `503 ENQUEUE_FAILED` if enqueue fails. Return `202` with `Location` and `Retry-After` headers.
+- [x] 2.7 `GET /api/v1/jobs/{job_id}`: validate UUIDv4 (`400 INVALID_JOB_ID`), return `JobStatusResponse`, return `404 JOB_NOT_FOUND` or `410 JOB_EXPIRED`. Apply the `WORKER_LOST` rule (Section 7.4: `processing`, heartbeat key missing, `started_at` older than 30 s).
+- [x] 2.8 `GET /api/v1/jobs/{job_id}/result`: `FileResponse` with `Content-Disposition`, `Range` support, and the `409 JOB_NOT_READY`, `409 JOB_FAILED`, `409 JOB_CANCELLED`, `410 JOB_EXPIRED` cases.
+- [x] 2.9 `DELETE /api/v1/jobs/{job_id}`: queued (compare-and-set to `cancelled`, ARQ abort, delete files), processing (set cancel flag), terminal (delete files, mark `expired`). Idempotent, returns `204`.
 
 **Exit check:** with a stubbed worker, a submitted job moves through `queued`, the status and result routes return the documented codes, and an encrypted PDF is rejected with `PDF_ENCRYPTED_UNSUPPORTED`.
 
