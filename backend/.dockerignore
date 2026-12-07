@@ -1,7 +1,21 @@
-.venv
-__pycache__
-*.pyc
-.mypy_cache
-.ruff_cache
-.pytest_cache
-tests
+# Local environments and caches (a Windows .venv must never reach the Linux image)
+.venv/
+venv/
+**/__pycache__/
+**/*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Local data and secrets
+storage/
+.env
+*.pdf
+
+# Editor and VCS files
+.git/
+.vscode/
+.idea/

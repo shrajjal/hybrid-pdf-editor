@@ -1,9 +1,43 @@
 name: hybrid-pdf-editor
 
+# Design Section 16.3. Tunables come from an optional .env file (see .env.example); the defaults
+# below match Section 10.2. REDIS_URL and STORAGE_DIR are fixed: they describe the container layout.
+
+x-backend-env: &backend-env
+  REDIS_URL: redis://redis:6379/0
+  STORAGE_DIR: /app/storage
+  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
+  JOB_TIMEOUT_SECONDS: ${JOB_TIMEOUT_SECONDS:-120}
+  JOB_TTL_MINUTES: ${JOB_TTL_MINUTES:-60}
+  CLEANUP_INTERVAL_MINUTES: ${CLEANUP_INTERVAL_MINUTES:-5}
+  WORKER_MAX_JOBS: ${WORKER_MAX_JOBS:-2}
+  WORKER_MEMORY_LIMIT_MB: ${WORKER_MEMORY_LIMIT_MB:-2048}
+  WORKER_OCR_MEMORY_LIMIT_MB: ${WORKER_OCR_MEMORY_LIMIT_MB:-4096}
+  MAX_QUEUE_DEPTH: ${MAX_QUEUE_DEPTH:-50}
+  MIN_FREE_DISK_MB: ${MIN_FREE_DISK_MB:-1024}
+  RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-20}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+
+x-backend-build: &backend-build
+  context: ./backend
+  target: runtime
+  args:
+    TESSERACT_LANGS: ${TESSERACT_LANGS:-eng}
+    APP_UID: ${APP_UID:-1000}
+    APP_GID: ${APP_GID:-1000}
+
+# M5 hardening. read_only + tmpfs is deferred to M12.1.
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 services:
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
+    <<: *hardening
+    # The image entrypoint chowns /data and drops to the redis user, which needs these three.
+    cap_add: [CHOWN, SETUID, SETGID]
     volumes:
       - redis-data:/data
     networks: [internal]
@@ -14,21 +48,14 @@ services:
       retries: 10
 
   backend-api:
-    build: ./backend
+    build: *backend-build
+    image: hybrid-pdf-editor-backend:dev
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
-    environment: &backend-env
-      REDIS_URL: redis://redis:6379/0
-      STORAGE_DIR: /app/storage
-      MAX_UPLOAD_MB: "100"
-      JOB_TIMEOUT_SECONDS: "120"
-      JOB_TTL_MINUTES: "60"
-      CLEANUP_INTERVAL_MINUTES: "5"
-      WORKER_MAX_JOBS: "2"
-      WORKER_MEMORY_LIMIT_MB: "2048"
-      WORKER_OCR_MEMORY_LIMIT_MB: "4096"
-      MAX_QUEUE_DEPTH: "50"
-      RATE_LIMIT_PER_MINUTE: "20"
-      CORS_ORIGINS: http://localhost:5173
+    <<: *hardening
+    environment:
+      <<: *backend-env
+      # Docker Desktop bind mounts on Windows don't deliver file events; poll for --reload.
+      WATCHFILES_FORCE_POLLING: "true"
     volumes:
       - ./backend/app:/app/app
       - ./storage:/app/storage
@@ -43,10 +70,13 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+      start_period: 15s
 
   backend-worker:
-    build: ./backend
+    build: *backend-build
+    image: hybrid-pdf-editor-backend:dev
     command: ["arq", "app.worker.WorkerSettings"]
+    <<: *hardening
     environment: *backend-env
     volumes:
       - ./backend/app:/app/app
@@ -60,10 +90,27 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 40s             # the first health record appears after one 30 s interval
     stop_grace_period: 15s
+
+  # Linux test run (POSIX signals, rlimits, real OCR and WeasyPrint):
+  #   docker compose run --rm backend-test
+  # Only starts when named explicitly. No network: the suite uses fakeredis.
+  backend-test:
+    profiles: [test]
+    build:
+      <<: *backend-build
+      target: dev
+    image: hybrid-pdf-editor-backend:test
+    <<: *hardening
+    network_mode: none
+    volumes:
+      - ./backend/app:/app/app:ro
+      - ./backend/tests:/app/tests:ro
 
   frontend:
     build: ./frontend
+    <<: *hardening
     environment:
       VITE_API_PROXY_TARGET: http://backend-api:8000
     volumes:

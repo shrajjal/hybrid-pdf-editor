@@ -1,2 +1,11 @@
-node_modules
-dist
+# The image runs its own `npm ci`; a host node_modules (possibly Windows binaries) must not be copied.
+node_modules/
+dist/
+coverage/
+.vite/
+*.log
+.env
+.env.*
+.git/
+.vscode/
+.idea/

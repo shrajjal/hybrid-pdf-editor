@@ -118,6 +118,29 @@ def make_image_pdf(*, size_px: int = 800, placed_pt: float = 100.0, alpha: bool 
     return data
 
 
+SCANNED_WORDS = ("HYBRID", "SCANNED", "INVOICE")
+
+
+def make_scanned_pdf(dpi: int = 200) -> bytes:
+    """A page that is only a greyscale picture of large text: no text layer, like a scan.
+
+    The words in SCANNED_WORDS are drawn at 36 pt so Tesseract reads them reliably.
+    """
+    source = mu.open()
+    page = source.new_page(width=612, height=792)
+    for i, word in enumerate(SCANNED_WORDS):
+        page.insert_text((72, 150 + i * 80), word, fontsize=36)
+    pix = page.get_pixmap(dpi=dpi, colorspace=mu.csGRAY)
+    source.close()
+
+    doc = mu.open()
+    scan = doc.new_page(width=612, height=792)
+    scan.insert_image(scan.rect, pixmap=pix)
+    data: bytes = doc.tobytes(garbage=3, deflate=True)
+    doc.close()
+    return data
+
+
 def image_sizes(pdf: bytes) -> list[tuple[int, int]]:
     """(width, height) in pixels of every image on page 0."""
     doc = mu.open(stream=pdf, filetype="pdf")

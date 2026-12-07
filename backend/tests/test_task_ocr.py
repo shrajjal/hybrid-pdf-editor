@@ -24,8 +24,21 @@ from app.services.ocr import OcrService, installed_languages, parse_list_langs
 from app.storage import INPUT_PDF, OUTPUT_PDF
 from app.tasks import ocr
 from app.tasks._common import ENV_MEMORY_MB, OUTPUT_TMP
-from tests.pdfs import make_corrupt_pdf, make_encrypted_pdf, make_owner_only_encrypted_pdf, make_pdf
-from tests.probe import make_task_dir, run_task
+from tests.pdfs import (
+    SCANNED_WORDS,
+    make_corrupt_pdf,
+    make_encrypted_pdf,
+    make_owner_only_encrypted_pdf,
+    make_pdf,
+    make_scanned_pdf,
+    page_text,
+)
+from tests.probe import BACKEND_ROOT, make_task_dir, run_task
+
+# Real OCR needs Tesseract (and Ghostscript): present in the Docker image, absent on Windows dev.
+requires_tesseract = pytest.mark.skipif(
+    shutil.which("tesseract") is None, reason="Tesseract is not installed (runs in Docker)"
+)
 
 # ---------------------------------------------------------------- fake ocrmypdf
 
@@ -253,3 +266,29 @@ def test_installed_languages_is_cached(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_installed_languages_without_tesseract(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: None)
     assert installed_languages() is None
+
+
+# ---------------------------------------------------------------- real OCR (Docker / Linux)
+
+
+def test_scanned_fixture_has_no_text_layer() -> None:
+    assert page_text(make_scanned_pdf()).strip() == ""
+
+
+@requires_tesseract
+@pytest.mark.parametrize(("deskew", "optimize"), [(False, 0), (True, 1), (False, 2)])
+async def test_real_ocr_adds_searchable_text(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, deskew: bool, optimize: int
+) -> None:
+    """Scanned page -> real OcrService child -> output has the words as extractable text.
+
+    deskew=True checks ocrmypdf's deskew dependency; optimize=2 checks that pngquant is installed.
+    """
+    monkeypatch.setenv("PYTHONPATH", str(BACKEND_ROOT))
+    options = {"languages": ["eng"], "deskew": deskew, "optimize": optimize}
+    job_dir = make_task_dir(tmp_path, options, make_scanned_pdf())
+    result = await _service(settings).run(job_dir)
+    assert result.output_path.read_bytes().startswith(b"%PDF-")
+    text = page_text(result.output_path.read_bytes()).upper()
+    for word in SCANNED_WORDS:
+        assert word in text, (word, text)
