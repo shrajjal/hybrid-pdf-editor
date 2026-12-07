@@ -10,7 +10,8 @@ export const RESTORE_FAILED_MESSAGE = "The last workspace could not be restored 
  */
 export async function bootstrapWorkspace(): Promise<AutosaveHandle> {
   try {
-    await restoreLastWorkspace();
+    const restored = await restoreLastWorkspace();
+    useEditorStore.getState().setMissingSourceIds(restored.missingBufferIds);
   } catch {
     useEditorStore.getState().setPersistence({ error: RESTORE_FAILED_MESSAGE });
   }

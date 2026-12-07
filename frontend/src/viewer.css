@@ -1,0 +1,257 @@
+/* Viewer layout. Also undoes the Vite template's centered #root, if index.css still has it. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  display: block;
+  place-items: initial;
+}
+
+#root {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  display: block;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  color: #1f2328;
+  background: #e9ebee;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Toolbar */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #fff;
+  border-bottom: 1px solid #d0d7de;
+}
+
+.tool-button,
+.banner-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  color: inherit;
+  font: inherit;
+  background: #f6f8fa;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tool-button:hover:not(:disabled),
+.banner-action:hover {
+  background: #eaeef2;
+}
+
+.tool-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tool-separator {
+  width: 1px;
+  height: 22px;
+  margin: 0 6px;
+  background: #d0d7de;
+}
+
+.zoom-label {
+  min-width: 46px;
+  text-align: center;
+}
+
+.page-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-box input {
+  width: 44px;
+  padding: 4px 6px;
+  font: inherit;
+  text-align: center;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+
+/* Banners */
+.banners {
+  display: flex;
+  flex-direction: column;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid #d0d7de;
+}
+
+.banner-error {
+  color: #82071e;
+  background: #ffebe9;
+}
+
+.banner-warning {
+  color: #633c01;
+  background: #fff8c5;
+}
+
+.banner-dismiss {
+  display: inline-flex;
+  padding: 4px;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+/* Workspace */
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.empty-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #57606a;
+}
+
+.thumbs {
+  flex: 0 0 152px;
+  overflow-y: auto;
+  background: #f6f8fa;
+  border-right: 1px solid #d0d7de;
+}
+
+.thumbs-content {
+  position: relative;
+}
+
+.thumb {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 128px;
+  padding: 4px 4px 0;
+  margin-left: -64px;
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.thumb-current {
+  background: #ddf4ff;
+  border-color: #0969da;
+}
+
+.thumb-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+}
+
+.thumb-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.thumb-missing {
+  color: #cf222e;
+  font-weight: 700;
+}
+
+.thumb-label {
+  line-height: 20px;
+  font-size: 12px;
+}
+
+/* Viewer */
+.viewer {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+}
+
+.viewer-content {
+  position: relative;
+  width: 100%;
+}
+
+.page {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 30%);
+}
+
+.page-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.page-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  text-align: center;
+  background: rgb(255 255 255 / 92%);
+}
+
+.page-message p {
+  margin: 0;
+}

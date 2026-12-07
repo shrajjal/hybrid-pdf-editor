@@ -13,7 +13,7 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
 import type { AnnotationItem } from "../types/annotations";
-import type { AnnotationId, PageId } from "../types/ids";
+import type { AnnotationId, PageId, SourceId } from "../types/ids";
 import type { DocumentWorkspace, PageNode } from "../types/workspace";
 import { normalizeRotation } from "../utils/coordinates";
 import { newWorkspaceId } from "./ids";
@@ -44,6 +44,14 @@ export interface EditorState extends DocumentWorkspace {
   view: ViewState;
   jobLock: boolean;
   persistence: PersistenceStatus;
+  /** Sources whose bytes were not found in IndexedDB. Pages of these sources show a placeholder. */
+  missingSourceIds: SourceId[];
+
+  /**
+   * Opens a PDF as a new workspace (design 14.5). Resolves false if the user declined to replace
+   * the open document. Rejects with a ClientError for encrypted or unreadable files.
+   */
+  openFile(file: File): Promise<boolean>;
 
   /** Moves the pages to `toIndex`, counted after they are removed. They keep their document order. */
   movePages(pageIds: readonly PageId[], toIndex: number): void;
@@ -57,6 +65,7 @@ export interface EditorState extends DocumentWorkspace {
 
   setView(patch: Partial<ViewState>): void;
   setPersistence(patch: Partial<PersistenceStatus>): void;
+  setMissingSourceIds(ids: SourceId[]): void;
   /** Loads a stored workspace: no revision bump, jobLock follows pendingJob, history cleared. */
   replaceWorkspace(workspace: DocumentWorkspace): void;
 }
@@ -153,6 +162,13 @@ export const useEditorStore = create<EditorState>()(
       view: initialView([]),
       jobLock: false,
       persistence: { autosave: true, error: null },
+      missingSourceIds: [],
+
+      // Loaded on demand: pdf/openFile imports this store, so a static import would be circular.
+      async openFile(file) {
+        const { openFile } = await import("../pdf/openFile");
+        return openFile(file);
+      },
 
       movePages(pageIds, toIndex) {
         const s = get();
@@ -234,6 +250,10 @@ export const useEditorStore = create<EditorState>()(
 
       setPersistence(patch) {
         set((s) => ({ persistence: { ...s.persistence, ...patch } }));
+      },
+
+      setMissingSourceIds(ids) {
+        set({ missingSourceIds: ids });
       },
 
       replaceWorkspace(workspace) {

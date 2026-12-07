@@ -105,6 +105,17 @@ export async function deleteBuffers(workspaceId: string, sourceIds: readonly Sou
   await Promise.all([...sourceIds.map((id) => tx.store.delete([workspaceId, id])), tx.done]);
 }
 
+/** Removes a workspace record and all of its buffers (used when a new document replaces it). */
+export async function deleteWorkspaceData(workspaceId: string): Promise<void> {
+  const db = await openEditorDb();
+  const tx = db.transaction(["workspaces", "buffers"], "readwrite");
+  await Promise.all([
+    tx.objectStore("workspaces").delete(workspaceId),
+    tx.objectStore("buffers").delete(workspaceBufferRange(workspaceId)),
+    tx.done,
+  ]);
+}
+
 /**
  * Immediate buffer write for a newly registered source (used by openFile/mergeFile from M7).
  * On a quota error, autosave is turned off and the error is rethrown so the caller can stop.

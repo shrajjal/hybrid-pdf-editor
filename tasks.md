@@ -114,14 +114,14 @@ Each task is independent. Suggested order is by dependency weight, lightest firs
 
 ## M7. PDF loading and viewer
 
-- [ ] 7.1 `src/workers/pdf.worker.ts` skeleton and `PdfWorkerClient` (typed `call<K>`, id-to-promise map, transfer support). Implement `LOAD_SOURCE`, `DROP_SOURCE`, `EXTRACT_PAGE_META`, and `CANCEL`.
-- [ ] 7.2 `EXTRACT_PAGE_META` with pdf-lib: page count, unrotated CropBox size, CropBox origin, intrinsic `/Rotate`. Map `EncryptedPDFError` to `PDF_ENCRYPTED_UNSUPPORTED`.
-- [ ] 7.3 `openFile(file)`: read the file, compute SHA-256, run `EXTRACT_PAGE_META`, also catch pdf.js `PasswordException`, register the source in the registry, IndexedDB, and store, then create `PageNode`s with new `pageId`s (Section 14.5). Show the "password-protected" message for rejected files.
-- [ ] 7.4 pdf.js integration: load each source with `pdfjs-dist` and its worker, render a `PageNode` using `sourceIndex` and the node's absolute `rotation`.
-- [ ] 7.5 Virtualized viewport (Section 4.1): placeholder sizing from `PageNode` geometry, ±2 page render buffer, `devicePixelRatio × zoom` canvas backing store, `RenderTask` cancellation, canvas and `page.cleanup()` release on eviction.
-- [ ] 7.6 Zoom and page navigation controls. Track `currentPageId` from scroll position.
-- [ ] 7.7 Thumbnail strip using `RENDER_THUMBNAIL` (OffscreenCanvas in the worker, main-thread fallback).
-- [ ] 7.8 Soft warning when a document exceeds 250 pages (`PAGE_COUNT_WARNING_THRESHOLD`): dismissible banner, no blocked actions. Applies on open and on merge.
+- [x] 7.1 `src/workers/pdf.worker.ts` skeleton and `PdfWorkerClient` (typed `call<K>`, id-to-promise map, transfer support). Implement `LOAD_SOURCE`, `DROP_SOURCE`, `EXTRACT_PAGE_META`, and `CANCEL`.
+- [x] 7.2 `EXTRACT_PAGE_META` with pdf-lib: page count, unrotated CropBox size, CropBox origin, intrinsic `/Rotate`. Map `EncryptedPDFError` to `PDF_ENCRYPTED_UNSUPPORTED`.
+- [x] 7.3 `openFile(file)`: read the file, compute SHA-256, run `EXTRACT_PAGE_META`, also catch pdf.js `PasswordException`, register the source in the registry, IndexedDB, and store, then create `PageNode`s with new `pageId`s (Section 14.5). Show the "password-protected" message for rejected files.
+- [x] 7.4 pdf.js integration: load each source with `pdfjs-dist` and its worker, render a `PageNode` using `sourceIndex` and the node's absolute `rotation`.
+- [x] 7.5 Virtualized viewport (Section 4.1): placeholder sizing from `PageNode` geometry, ±2 page render buffer, `devicePixelRatio × zoom` canvas backing store, `RenderTask` cancellation, canvas and `page.cleanup()` release on eviction.
+- [x] 7.6 Zoom and page navigation controls. Track `currentPageId` from scroll position.
+- [x] 7.7 Thumbnail strip using `RENDER_THUMBNAIL` (OffscreenCanvas in the worker, main-thread fallback).
+- [x] 7.8 Soft warning when a document exceeds 250 pages (`PAGE_COUNT_WARNING_THRESHOLD`): dismissible banner, no blocked actions. Applies on open and on merge.
 
 **Exit check:** a 200-page PDF scrolls smoothly with a bounded number of live canvases, and an encrypted PDF is rejected before anything is stored.
 
