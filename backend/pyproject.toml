@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["ruff", "mypy", "pytest", "pytest-asyncio", "httpx"]
+dev = ["ruff", "mypy", "pytest", "pytest-asyncio", "httpx", "fakeredis[lua]"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
@@ -36,7 +36,12 @@ select = ["E", "F", "I", "UP", "B", "ASYNC", "S"]
 ignore = ["S603"]   # subprocess with a fixed argv is intentional (BasePdfService)
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "S105", "S106", "S107"]   # asserts and fixture passwords are fine in tests
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
 
 [tool.mypy]
 python_version = "3.12"

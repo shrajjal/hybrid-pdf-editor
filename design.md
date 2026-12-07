@@ -46,8 +46,14 @@ hybrid-pdf-editor/
     │   ├── config.py          # Settings (pydantic-settings)
     │   ├── schemas.py         # Pydantic v2 models (Section 15)
     │   ├── errors.py          # AppError hierarchy and exception handlers
+    │   ├── middleware.py      # X-Request-ID, request-size limit, Cache-Control: no-store (ASGI)
+    │   ├── logging_config.py  # JSON log formatter with an allow-list of fields
     │   ├── storage.py         # only module that touches STORAGE_DIR
+    │   ├── pdf_checks.py      # check_pdf_openable (encryption / corruption), shared by gateway and worker
     │   ├── jobs_store.py      # Redis job-state access
+    │   ├── queue.py           # thin ARQ wrapper: enqueue, abort, queue depth
+    │   ├── api/deps.py        # FastAPI dependencies, rate limit, backpressure
+    │   ├── api/health.py      # /healthz, /readyz
     │   ├── api/jobs.py        # /api/v1/jobs routes
     │   ├── services/          # BasePdfService + Ocr/Compress/Redact/HtmlToPdf services
     │   ├── tasks/             # subprocess entrypoints: python -m app.tasks.<name> <job_dir>
@@ -233,7 +239,7 @@ Redis hash `job:{job_id}`:
 | `input_bytes`, `output_bytes` | sizes |
 | `note` | optional, for example `no_gain` |
 
-Key TTL is 65 minutes, refreshed on each state change, so Redis never outlives the file artifacts by much. An absent key with no directory returns `404 JOB_NOT_FOUND`. An absent key with an existing directory is treated as expired, and the cleanup cron removes the directory.
+Key TTL is `JOB_TTL_MINUTES + 5` (65 minutes by default), refreshed on each state change, so Redis never outlives the file artifacts by much. An absent key with no directory returns `404 JOB_NOT_FOUND`. An absent key with an existing directory is treated as expired, and the cleanup cron removes the directory.
 
 ### 5.6 TTL cleanup
 - ARQ `cron` task `purge_expired_jobs` runs every 5 minutes.
@@ -286,15 +292,19 @@ Success: `202 Accepted`
 ```
 Headers: `Location: /api/v1/jobs/{job_id}`, `Retry-After: 1`.
 
-Validation (in order, fail fast, no job created):
-1. `task_type` known, else `404 UNKNOWN_TASK_TYPE`.
-2. Size ≤ `MAX_UPLOAD_MB` (default 100), enforced while streaming, else `413 FILE_TOO_LARGE`.
-3. Magic bytes `%PDF-` within the first 1024 bytes (PDF tasks), else `415 INVALID_FILE_TYPE`.
-4. PDF tasks only: encryption check. After the upload is on disk, a thread-pool call opens the file with PyMuPDF (`fitz.open(path)`) and rejects it with `422 PDF_ENCRYPTED_UNSUPPORTED` if `doc.is_encrypted` or `doc.needs_pass` is true. If PyMuPDF cannot open the file at all, return `422 PDF_CORRUPT`. The directory is deleted on rejection. This is the only place the gateway parses a PDF. It reads the trailer and page tree only, runs under the container memory limit, and the worker repeats the check before processing. PyMuPDF runs in-process in the gateway here, which is an accepted v1 risk for a single-user deployment (Section 9).
-5. `options` parses and passes the Pydantic schema, else `422 INVALID_OPTIONS` with field-level `details`.
-6. Redact regions: finite numbers, `w > 0`, `h > 0`, at most 5,000 regions. Page indexes against the real page count are validated by the worker (`PAGE_OUT_OF_RANGE`).
-7. Queue depth below `MAX_QUEUE_DEPTH`, else `503 QUEUE_FULL` with `Retry-After`.
-8. Per-IP rate limit, else `429 RATE_LIMITED`.
+Validation (in order, fail fast, no job created). Cheap checks run before the upload is copied into the job directory; checks that need the file contents run after.
+1. Request size: an ASGI middleware rejects `Content-Length` above `MAX_UPLOAD_MB + 1 MB` with `413 FILE_TOO_LARGE` before the body is read, and counts bytes for requests without a length (Section 15.5).
+2. `task_type` known, else `404 UNKNOWN_TASK_TYPE`.
+3. `options` parses and passes the Pydantic schema, else `422 INVALID_OPTIONS` with field-level `details`.
+4. Redact regions: finite numbers, `w > 0`, `h > 0`, at most 5,000 regions (part of the schema in step 3). Page indexes against the real page count are validated by the worker (`PAGE_OUT_OF_RANGE`).
+5. Per-IP rate limit, else `429 RATE_LIMITED` with `Retry-After`. Fixed one-minute window in Redis keyed by the socket peer address (`request.client.host`). `X-Forwarded-For` is not trusted in v1.
+6. Queue depth below `MAX_QUEUE_DEPTH`, else `503 QUEUE_FULL` with `Retry-After`.
+7. Free disk at or above `MIN_FREE_DISK_MB` (default 1024), else `503 QUEUE_FULL` with the message "storage full" and `Retry-After`.
+8. Copy the upload to `input.pdf.tmp` (or `input.html.tmp`) with a running byte count against `MAX_UPLOAD_MB` (`413 FILE_TOO_LARGE`), then rename.
+9. Magic bytes `%PDF-` within the first 1024 bytes (PDF tasks), else `415 INVALID_FILE_TYPE`. For `html-to-pdf`, the input must decode as UTF-8, else `415 INVALID_FILE_TYPE`.
+10. PDF tasks only: encryption check. A thread-pool call opens the file with PyMuPDF (`check_pdf_openable` in `pdf_checks.py`) and rejects it with `422 PDF_ENCRYPTED_UNSUPPORTED` if `doc.is_encrypted` or `doc.needs_pass` is true. If PyMuPDF cannot open the file at all, return `422 PDF_CORRUPT`. This is the only place the gateway parses a PDF. It reads the trailer and page tree only, runs under the container memory limit, and the worker repeats the check before processing. PyMuPDF runs in-process in the gateway here, which is an accepted v1 risk for a single-user deployment (Section 9).
+
+The job directory is deleted on any rejection in steps 8 to 10.
 
 Behavior: generate `job_id = uuid4()`, create the directory, stream `file` to `input.pdf.tmp` and rename, write `options.json` and `meta.json`, set Redis state `queued`, enqueue to ARQ with `_job_id=job_id`, and return. If enqueue fails, delete the directory and return `503 ENQUEUE_FAILED`.
 
@@ -331,7 +341,7 @@ Cancel a job and/or delete its artifacts early. This is an addition to the requi
 - `queued`: remove from the queue (ARQ abort), mark `cancelled`, delete the directory.
 - `processing`: set a cancel flag in Redis. The supervisor sees it within 1 s, kills the process group, and marks `cancelled`.
 - terminal states: delete the directory and mark `expired`.
-- `204 No Content`. Idempotent. `404` only for malformed or never-seen IDs.
+- `204 No Content`. Idempotent. `400 INVALID_JOB_ID` for malformed IDs (same as `GET`), `404 JOB_NOT_FOUND` for never-seen IDs (no Redis key and no directory).
 
 ### 6.5 `GET /healthz` and `GET /readyz`
 - `/healthz`: process is up.
@@ -519,6 +529,7 @@ The exact `backend/Dockerfile` and `docker-compose.yml` are specified in Section
 | `WORKER_MEMORY_LIMIT_MB` | `2048` | `RLIMIT_AS` per task |
 | `WORKER_OCR_MEMORY_LIMIT_MB` | `4096` | `RLIMIT_AS` for OCR tasks (Ghostscript and Tesseract reserve more address space) |
 | `MAX_QUEUE_DEPTH` | `50` | Backpressure |
+| `MIN_FREE_DISK_MB` | `1024` | New jobs are rejected with `503 QUEUE_FULL` ("storage full") below this free space; also checked by `/readyz` |
 | `RATE_LIMIT_PER_MINUTE` | `20` | Per-IP submissions |
 | `CORS_ORIGINS` | `http://localhost:5173` | Allowed origins |
 
@@ -1580,7 +1591,8 @@ class WorkerSettings:
 
 | Key | Type | TTL | Content |
 |---|---|---|---|
-| `job:{id}` | hash | 65 min, refreshed on each state change | fields listed in Section 5.5 |
+| `job:{id}` | hash | `JOB_TTL_MINUTES + 5` (65 min by default), refreshed on each state change | fields listed in Section 5.5 |
+| `ratelimit:{ip}:{epoch_minute}` | string (counter) | 60 s | per-IP submission count for the current minute (Section 6.1, step 5) |
 | `job:{id}:cancel` | string | 10 min | set by `DELETE`, polled by the service every 1 s |
 | `job:{id}:hb` | string | 30 s | refreshed every 10 s while processing (Section 7.4) |
 
@@ -1611,6 +1623,7 @@ async def delete_job(job_id: str) -> Response: ...
 
 Implementation notes:
 - An ASGI middleware rejects requests whose `Content-Length` exceeds `MAX_UPLOAD_MB + 1 MB` with `413` before the body is read, and counts bytes while streaming for requests without a length.
+- With this signature, Starlette parses the multipart body into a spooled temporary file before the handler runs, so the size middleware is the first real gate. The handler then runs the cheap checks (task type, options, rate limit, queue depth, free disk) before touching the job directory (Section 6.1).
 - The file is copied from the `UploadFile` to `input.pdf.tmp` in 1 MiB chunks, with a running byte count against `MAX_UPLOAD_MB`.
 - The encryption check (Section 6.1, step 4) runs with `await run_in_threadpool(check_pdf_openable, path)`, where `check_pdf_openable` raises `AppError(PDF_ENCRYPTED_UNSUPPORTED, 422, ...)` or `AppError(PDF_CORRUPT, 422, ...)`.
 - `job_id` parameters are validated with `uuid.UUID(job_id, version=4)` and re-serialized with `str(...)` before use in a path.
