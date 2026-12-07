@@ -22,7 +22,12 @@ export function sourceMeta(sourceId: SourceId, pageCount = 4): SourceMeta {
   };
 }
 
-export function pageNode(id: string, sourceIndex: number, sourceId: SourceId = S1, rotation: Rotation = 0): PageNode {
+export function pageNode(
+  id: string,
+  sourceIndex: number,
+  sourceId: SourceId = S1,
+  rotation: Rotation = 0,
+): PageNode {
   return {
     pageId: pid(id),
     sourceId,
@@ -54,7 +59,17 @@ export function textAnnotation(id: string, pageId: string): AnnotationItem {
 }
 
 export function redactionBox(id: string, pageId: string): AnnotationItem {
-  return { id: aid(id), pageId: pid(pageId), z: 2, createdAt: 1, type: "redaction_box", x: 10, y: 10, w: 50, h: 20 };
+  return {
+    id: aid(id),
+    pageId: pid(pageId),
+    z: 2,
+    createdAt: 1,
+    type: "redaction_box",
+    x: 10,
+    y: 10,
+    w: 50,
+    h: 20,
+  };
 }
 
 /** One source, pages p1..p4 in order, annotations a1 + a2 on p2 and a3 on p4. */
@@ -69,7 +84,10 @@ export function workspace(overrides: Partial<DocumentWorkspace> = {}): DocumentW
     sources: { [S1]: sourceMeta(S1) },
     pages: Object.fromEntries(pages.map((p) => [p.pageId, p])) as Record<PageId, PageNode>,
     pageOrder: pages.map((p) => p.pageId),
-    annotations: Object.fromEntries(annotations.map((a) => [a.id, a])) as Record<AnnotationId, AnnotationItem>,
+    annotations: Object.fromEntries(annotations.map((a) => [a.id, a])) as Record<
+      AnnotationId,
+      AnnotationItem
+    >,
     pendingJob: null,
     preJobSnapshot: null,
     ...overrides,

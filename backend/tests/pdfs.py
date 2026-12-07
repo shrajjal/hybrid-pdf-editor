@@ -118,10 +118,10 @@ def make_image_pdf(*, size_px: int = 800, placed_pt: float = 100.0, alpha: bool 
     return data
 
 
-SCANNED_WORDS = ("HYBRID", "SCANNED", "INVOICE")
+SCANNED_WORDS = ("HYBRID", "SCANNED", "DOCUMENT")
 
 
-def make_scanned_pdf(dpi: int = 200) -> bytes:
+def make_scanned_pdf(dpi: int = 300) -> bytes:
     """A page that is only a greyscale picture of large text: no text layer, like a scan.
 
     The words in SCANNED_WORDS are drawn at 36 pt so Tesseract reads them reliably.

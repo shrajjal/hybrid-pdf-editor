@@ -49,7 +49,7 @@ describe("database", () => {
   it("has the three stores from design Section 4.5", async () => {
     const db = await openEditorDb();
     expect(db.name).toBe("pdf-editor");
-    for (const name of ["workspaces", "buffers", "assets"]) {
+    for (const name of ["workspaces", "buffers", "assets"] as const) {
       expect(db.objectStoreNames.contains(name)).toBe(true);
     }
     expect(db.objectStoreNames.length).toBe(3);

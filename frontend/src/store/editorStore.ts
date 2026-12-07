@@ -78,9 +78,30 @@ export function emptyWorkspace(): DocumentWorkspace {
 
 /** The serializable workspace fields only: no actions, view, or status (safe for IndexedDB). */
 export function workspaceSnapshot(s: DocumentWorkspace): DocumentWorkspace {
-  const { id, schemaVersion, name, revision, sources, pages, pageOrder, annotations, pendingJob, preJobSnapshot } =
-    s;
-  return { id, schemaVersion, name, revision, sources, pages, pageOrder, annotations, pendingJob, preJobSnapshot };
+  const {
+    id,
+    schemaVersion,
+    name,
+    revision,
+    sources,
+    pages,
+    pageOrder,
+    annotations,
+    pendingJob,
+    preJobSnapshot,
+  } = s;
+  return {
+    id,
+    schemaVersion,
+    name,
+    revision,
+    sources,
+    pages,
+    pageOrder,
+    annotations,
+    pendingJob,
+    preJobSnapshot,
+  };
 }
 
 const initialView = (pageOrder: readonly PageId[]): ViewState => ({
@@ -169,7 +190,8 @@ export const useEditorStore = create<EditorState>()(
         const pageOrder = s.pageOrder.filter((id) => !doomed.has(id));
         const annotations = omitAnnotations(s.annotations, (a) => doomed.has(a.pageId));
         const current = s.view.currentPageId;
-        const currentPageId = current && doomed.has(current) ? nextSurvivor(s.pageOrder, current, doomed) : current;
+        const currentPageId =
+          current && doomed.has(current) ? nextSurvivor(s.pageOrder, current, doomed) : current;
         const selectedIds = s.view.selectedIds.filter((id) => id in annotations);
         set({ pages, pageOrder, annotations, view: { ...s.view, currentPageId, selectedIds } });
       },

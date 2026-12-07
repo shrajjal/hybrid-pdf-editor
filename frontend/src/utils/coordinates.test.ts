@@ -66,7 +66,12 @@ describe("round trips (property tests)", () => {
   it("rectPxToPt(rectPtToPx(r)) == r", () => {
     fc.assert(
       fc.property(geometryArb, zoomArb, unitArb, unitArb, unitArb, unitArb, (g, zoom, fx, fy, fw, fh) => {
-        const r = { x: fx * g.width, y: fy * g.height, w: fw * g.width * (1 - fx), h: fh * g.height * (1 - fy) };
+        const r = {
+          x: fx * g.width,
+          y: fy * g.height,
+          w: fw * g.width * (1 - fx),
+          h: fh * g.height * (1 - fy),
+        };
         const px = rectPtToPx(r, g, zoom);
         expect(px.w).toBeGreaterThanOrEqual(0);
         expect(px.h).toBeGreaterThanOrEqual(0);
@@ -111,13 +116,23 @@ describe("Section 13.2 worked check: Letter page, stored point (100, 50)", () =>
 
 describe("Section 13.4 pdf-lib conversions", () => {
   it("worked check: rect (72, 100, 200, 14) on a zero-offset Letter page", () => {
-    expect(rectToPdfLib({ x: 72, y: 100, w: 200, h: 14 }, ZERO_CROP)).toEqual({ x: 72, y: 678, width: 200, height: 14 });
+    expect(rectToPdfLib({ x: 72, y: 100, w: 200, h: 14 }, ZERO_CROP)).toEqual({
+      x: 72,
+      y: 678,
+      width: 200,
+      height: 14,
+    });
   });
 
   it("applies the CropBox offset", () => {
     const crop = { x: 10, y: 20, width: 612, height: 792 };
     expect(pointToPdfLib({ x: 0, y: 0 }, crop)).toEqual({ x: 10, y: 812 });
-    expect(rectToPdfLib({ x: 0, y: 0, w: 10, h: 10 }, crop)).toEqual({ x: 10, y: 802, width: 10, height: 10 });
+    expect(rectToPdfLib({ x: 0, y: 0, w: 10, h: 10 }, crop)).toEqual({
+      x: 10,
+      y: 802,
+      width: 10,
+      height: 10,
+    });
   });
 
   it("text baseline is the box top minus the ascent", () => {

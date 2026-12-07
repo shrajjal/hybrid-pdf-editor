@@ -38,7 +38,11 @@ afterEach(async () => {
 async function seed(pendingJob: PendingJob | null = null) {
   const ws = workspace({
     sources: { [S1]: sourceMeta(S1), [S2]: sourceMeta(S2), [S3]: sourceMeta(S3) },
-    preJobSnapshot: { taskType: "compress", pages: { [pid("old")]: pageNode("old", 0, S3) }, pageOrder: [pid("old")] },
+    preJobSnapshot: {
+      taskType: "compress",
+      pages: { [pid("old")]: pageNode("old", 0, S3) },
+      pageOrder: [pid("old")],
+    },
     pendingJob,
   });
   await saveWorkspace(ws);
@@ -49,7 +53,11 @@ async function seed(pendingJob: PendingJob | null = null) {
 
 describe("restoreLastWorkspace", () => {
   it("returns empty when there is no last workspace", async () => {
-    expect(await restoreLastWorkspace()).toEqual({ status: "empty", droppedSourceIds: [], missingBufferIds: [] });
+    expect(await restoreLastWorkspace()).toEqual({
+      status: "empty",
+      droppedSourceIds: [],
+      missingBufferIds: [],
+    });
   });
 
   it("forgets a last-workspace id whose record is gone", async () => {
@@ -109,7 +117,11 @@ describe("restoreLastWorkspace", () => {
 describe("referencedSourceIds", () => {
   it("includes page sources and pre-job snapshot sources", () => {
     const ws = workspace({
-      preJobSnapshot: { taskType: "ocr", pages: { [pid("old")]: pageNode("old", 0, S3) }, pageOrder: [pid("old")] },
+      preJobSnapshot: {
+        taskType: "ocr",
+        pages: { [pid("old")]: pageNode("old", 0, S3) },
+        pageOrder: [pid("old")],
+      },
     });
     expect([...referencedSourceIds(ws)].sort()).toEqual([S1, S3].sort());
   });

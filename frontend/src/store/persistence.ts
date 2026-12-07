@@ -57,7 +57,10 @@ export async function closeEditorDb(): Promise<void> {
 
 export function isQuotaExceeded(err: unknown): boolean {
   return (
-    typeof err === "object" && err !== null && "name" in err && (err as { name: unknown }).name === "QuotaExceededError"
+    typeof err === "object" &&
+    err !== null &&
+    "name" in err &&
+    (err as { name: unknown }).name === "QuotaExceededError"
   );
 }
 
@@ -76,7 +79,8 @@ export async function loadWorkspaceRecord(id: string): Promise<DocumentWorkspace
 // ---------------------------------------------------------------- buffers
 
 /** All buffer keys of one workspace: [workspaceId, ""] .. [workspaceId, []] (arrays sort after strings). */
-const workspaceBufferRange = (workspaceId: string): IDBKeyRange => IDBKeyRange.bound([workspaceId], [workspaceId, []]);
+const workspaceBufferRange = (workspaceId: string): IDBKeyRange =>
+  IDBKeyRange.bound([workspaceId], [workspaceId, []]);
 
 export async function putBuffer(workspaceId: string, sourceId: SourceId, bytes: ArrayBuffer): Promise<void> {
   const db = await openEditorDb();
@@ -105,7 +109,11 @@ export async function deleteBuffers(workspaceId: string, sourceIds: readonly Sou
  * Immediate buffer write for a newly registered source (used by openFile/mergeFile from M7).
  * On a quota error, autosave is turned off and the error is rethrown so the caller can stop.
  */
-export async function persistBuffer(workspaceId: string, sourceId: SourceId, bytes: ArrayBuffer): Promise<void> {
+export async function persistBuffer(
+  workspaceId: string,
+  sourceId: SourceId,
+  bytes: ArrayBuffer,
+): Promise<void> {
   try {
     await putBuffer(workspaceId, sourceId, bytes);
   } catch (err) {

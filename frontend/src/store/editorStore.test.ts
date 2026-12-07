@@ -168,12 +168,18 @@ describe("annotations", () => {
     state().addAnnotation(textAnnotation("a10", "no-such-page"));
     expect(aid("a10") in state().annotations).toBe(false);
     const existing = state().annotations[aid("a1")];
-    state().addAnnotation({ ...textAnnotation("a1", "p1"), text: "replaced?" });
+    state().addAnnotation({ ...textAnnotation("a1", "p1") });
     expect(state().annotations[aid("a1")]).toBe(existing);
   });
 
   it("updates fields but never id, type, pageId, or createdAt", () => {
-    state().updateAnnotation(aid("a1"), { text: "Edited", x: 10, id: aid("zzz"), pageId: pid("p4"), createdAt: 99 });
+    state().updateAnnotation(aid("a1"), {
+      text: "Edited",
+      x: 10,
+      id: aid("zzz"),
+      pageId: pid("p4"),
+      createdAt: 99,
+    });
     const typeChange: Partial<AnnotationItem> = { type: "highlight" };
     state().updateAnnotation(aid("a1"), typeChange);
     const a1 = state().annotations[aid("a1")];
